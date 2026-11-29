@@ -499,8 +499,19 @@ export function OrderForm({
       const groupLines = prev.filter((ln) => keySet.has(ln.key));
       if (groupLines.every((ln) => ln.pricing_unit === unit)) return prev;
       let price = "";
-      if (unit === "m3") {
-        const stoneId = groupLines[0]?.stone_id ?? "";
+      // אותה אבן כבר קיימת בתמחור הזה — השורות יתמזגו לפריט שלה, אז לוקחים את המחיר שלו
+      const stoneId = groupLines[0]?.stone_id ?? "";
+      const sibling = stoneId
+        ? prev.find(
+            (ln) =>
+              !keySet.has(ln.key) &&
+              ln.stone_id === stoneId &&
+              ln.pricing_unit === unit
+          )
+        : undefined;
+      if (sibling) {
+        price = sibling.price;
+      } else if (unit === "m3") {
         const ov = customerOverridePrice(stoneId);
         const firstInv = groupLines.find((x) => x.inventory_item_id)
           ?.inventory_item_id;
@@ -616,8 +627,17 @@ export function OrderForm({
             next.piece_type = inv.piece_type;
           }
         }
+        // אותה אבן באותו תמחור כבר קיימת — השורה מצטרפת לפריט שלה ולמחיר שלו
+        const sibling = prev.find(
+          (x) =>
+            !keySet.has(x.key) &&
+            x.stone_id === nextStoneId &&
+            x.pricing_unit === next.pricing_unit
+        );
         // מחיר האבן הקודמת לא רלוונטי לאבן החדשה
-        if (next.pricing_unit !== "m3") {
+        if (sibling) {
+          next.price = sibling.price;
+        } else if (next.pricing_unit !== "m3") {
           next.price = "";
         } else if (ov != null && !Number.isNaN(ov)) {
           next.price = shownPrice(ov);
@@ -632,9 +652,13 @@ export function OrderForm({
     });
   }
 
-  function addRowToGroup(stoneId: string, notInInventory: boolean) {
+  function addRowToGroup(
+    groupKey: string,
+    stoneId: string,
+    notInInventory: boolean
+  ) {
     setLines((prev) => {
-      const group = groupLinesByStone(prev).find((g) => g.stone_id === stoneId);
+      const group = groupLinesByStone(prev).find((g) => g.groupKey === groupKey);
       const sharedPrice = group?.lines.find((x) => x.price.trim())?.price;
       return [
         ...prev,
@@ -760,7 +784,7 @@ export function OrderForm({
                 תעודת הזמנה חדשה
               </h2>
               <p className="text-muted-foreground text-sm">
-                כל סוג אבן = פריט אחד. הוסיפו שורות מידות בתוך הפריט —
+                כל סוג אבן בכל סוג תמחור = פריט אחד. הוסיפו שורות מידות בתוך הפריט —
                 המחיר מחושב יחד.
               </p>
             </div>
@@ -1180,7 +1204,7 @@ export function OrderForm({
                         size="sm"
                         className="self-start"
                         onClick={() =>
-                          addRowToGroup(group.stone_id, false)
+                          addRowToGroup(group.groupKey, group.stone_id, false)
                         }
                       >
                         + שורה

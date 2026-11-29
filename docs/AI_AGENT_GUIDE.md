@@ -576,7 +576,7 @@ Buttons **"ביטול"**, **"שמירה"**. Toast **"הפריט נוסף למל�
 
 **URL** `/dashboard/orders/new` (also prefilled from ticked inventory rows)
 
-Title **"תעודת הזמנה חדשה"**, hint **"כל סוג אבן = פריט אחד. הוסיפו שורות מידות בתוך הפריט — המחיר מחושב יחד."**
+Title **"תעודת הזמנה חדשה"**, hint **"כל סוג אבן בכל סוג תמחור = פריט אחד. הוסיפו שורות מידות בתוך הפריט — המחיר מחושב יחד."**
 
 | Field (on-screen order) | Type | Required | Default |
 |---|---|---|---|
@@ -1358,7 +1358,7 @@ A per-customer price **per m³** for one stone; applies to **new** orders (and n
 | **"חיובים נוספים"** rows: **"סוג חיוב N"**, **"תיאור חיוב N"**, **"סכום חיוב N"** | each row all three | **הובלה**, `הובלה לאתר בחיפה`, `650`; **הנחה**, `הנחת לקוח קבוע`, `300` (typed positive; saved as −300) |
 
 **A. From inventory rows**: **מלאי** → tick shipments (only **זמין** with stock) → **"צור הזמנה (N)"** → choose **"לקוח"** → adjust **"כמות"** → header fields → **"יצירת הזמנה"**.
-**B. From scratch**: **תעודות הזמנה** → **"תעודת הזמנה"** (or **"הוסף הזמנה"**, or **"+"** → **"תעודת הזמנה"**) → **"לקוח"** → header → card **"סוג אבן"** (a single available shipment fills itself; otherwise pick the source) → **"כמות"** → **"+ שורה"** for another size of the same stone, **"פריט חדש"** for another stone → charges → check totals → **"יצירת הזמנה"**.
+**B. From scratch**: **תעודות הזמנה** → **"תעודת הזמנה"** (or **"הוסף הזמנה"**, or **"+"** → **"תעודת הזמנה"**) → **"לקוח"** → header → card **"סוג אבן"** (a single available shipment fills itself; otherwise pick the source) → **"כמות"** → **"+ שורה"** for another size of the same stone, **"פריט חדש"** for another stone or for the same stone at a different **"תמחור"** (a new item with the same stone and the same pricing joins the existing item and takes its price) → charges → check totals → **"יצירת הזמנה"**.
 **C. "לא במלאי" line** (approval): source **"לא במלאי"**, choose **"גימור"** and **"חלק"**, type the sizes and quantity; on save a new shipment is created fully reserved (**"זמין"** 0). Use it also for stock that is **בדרך**.
 
 Example totals: 10 pcs of 60×30×2 = 0.036 קו״ב × 12,000 = ₪432; + charges 650 − 300 = ₪782 before VAT; VAT ₪140.76; total ₪922.76.
