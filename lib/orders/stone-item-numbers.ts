@@ -1,55 +1,71 @@
-/** Assign sequential "פריט N" numbers by stone type (same stone → same number). */
-export function buildStoneItemNumberMap(
-  lines: { stone_id: string | null | undefined }[]
-): Map<string, number> {
+type ItemLine = {
+  stone_id: string | null | undefined;
+  /** יחידת תמחור — אותה אבן בתמחור שונה היא פריט נפרד */
+  pricing_unit?: string | null;
+};
+
+/** מפתח פריט: אבן + יחידת תמחור (ריק כשלא נבחרה אבן) */
+export function stoneItemKey(ln: ItemLine): string {
+  const sid = ln.stone_id?.trim();
+  if (!sid) return "";
+  return `${sid}|${ln.pricing_unit ?? "m3"}`;
+}
+
+/**
+ * Assign sequential "פריט N" numbers by stone type + pricing unit
+ * (same stone and same pricing → same number). Look up with stoneItemKey(line).
+ */
+export function buildStoneItemNumberMap(lines: ItemLine[]): Map<string, number> {
   const map = new Map<string, number>();
   let next = 1;
   for (const ln of lines) {
-    const sid = ln.stone_id?.trim();
-    if (!sid || map.has(sid)) continue;
-    map.set(sid, next);
+    const k = stoneItemKey(ln);
+    if (!k || map.has(k)) continue;
+    map.set(k, next);
     next += 1;
   }
   return map;
 }
 
 export function getStoneItemNumber(
-  lines: { stone_id: string | null | undefined }[],
+  lines: ItemLine[],
   index: number
 ): number | null {
-  const sid = lines[index]?.stone_id?.trim();
-  if (!sid) return null;
-  return buildStoneItemNumberMap(lines).get(sid) ?? null;
+  const ln = lines[index];
+  if (!ln) return null;
+  const k = stoneItemKey(ln);
+  if (!k) return null;
+  return buildStoneItemNumberMap(lines).get(k) ?? null;
 }
 
 export type StoneLineGroup<T extends { key: string; stone_id: string }> = {
-  /** stone_id when assigned, otherwise empty-${line.key} */
+  /** stone|unit when a stone is assigned, otherwise empty-${line.key} */
   groupKey: string;
   stone_id: string;
   itemNumber: number | null;
   lines: T[];
 };
 
-/** Group consecutive form lines into one block per stone type. */
-export function groupLinesByStone<T extends { key: string; stone_id: string }>(
-  lines: T[]
-): StoneLineGroup<T>[] {
+/** Group form lines into one block per stone type + pricing unit. */
+export function groupLinesByStone<
+  T extends { key: string; stone_id: string; pricing_unit?: string | null },
+>(lines: T[]): StoneLineGroup<T>[] {
   const groups: StoneLineGroup<T>[] = [];
-  const byStone = new Map<string, StoneLineGroup<T>>();
+  const byKey = new Map<string, StoneLineGroup<T>>();
   const numbers = buildStoneItemNumberMap(lines);
 
   for (const ln of lines) {
-    const sid = ln.stone_id?.trim() ?? "";
-    if (sid) {
-      let group = byStone.get(sid);
+    const k = stoneItemKey(ln);
+    if (k) {
+      let group = byKey.get(k);
       if (!group) {
         group = {
-          groupKey: sid,
-          stone_id: sid,
-          itemNumber: numbers.get(sid) ?? null,
+          groupKey: k,
+          stone_id: ln.stone_id.trim(),
+          itemNumber: numbers.get(k) ?? null,
           lines: [],
         };
-        byStone.set(sid, group);
+        byKey.set(k, group);
         groups.push(group);
       }
       group.lines.push(ln);

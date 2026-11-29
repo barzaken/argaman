@@ -19,7 +19,10 @@ import {
   lineDisplayUnit,
   orderPriceUnitSuffix,
 } from "@/lib/orders/pricing-unit";
-import { buildStoneItemNumberMap } from "@/lib/orders/stone-item-numbers";
+import {
+  buildStoneItemNumberMap,
+  stoneItemKey,
+} from "@/lib/orders/stone-item-numbers";
 
 import {
   DocumentNotes,
@@ -156,7 +159,7 @@ export const OrderDocumentSheet = forwardRef<
             <tbody>
               {lines.map((ln) => {
                 const unit = lineDisplayUnit(ln);
-                const itemNo = stoneItemNumbers.get(ln.stone_id) ?? "—";
+                const itemNo = stoneItemNumbers.get(stoneItemKey(ln)) ?? "—";
 
                 return (
                   <tr key={ln.id}>
