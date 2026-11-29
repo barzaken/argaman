@@ -10,6 +10,7 @@ import type {
   InventoryPricingUnitDb,
 } from "@/lib/db/types";
 import { requireAuth } from "@/lib/supabase/auth-helpers";
+import { loadOrderItemPricing } from "@/lib/orders/order-item-pricing";
 
 export type DebtorPrintDeliveryDoc = {
   delivery: DeliveryViewRow;
@@ -77,6 +78,10 @@ export async function getDebtorPrintData(
     return { ok: false, message: toHebrewError(itemsError) };
   }
 
+  const pricing = await loadOrderItemPricing(
+    auth.supabase,
+    (items ?? []).map((row) => row.order_item_id as string)
+  );
   const linesByDelivery = new Map<string, DeliveryItemRow[]>();
   for (const row of items ?? []) {
     const inv = row.inventory_items as {
@@ -86,6 +91,7 @@ export async function getDebtorPrintData(
     const line = {
       ...rest,
       inventory_pricing_unit: inv?.pricing_unit ?? "m3",
+      ...pricing.get(row.order_item_id as string),
     } as DeliveryItemRow;
 
     const list = linesByDelivery.get(line.delivery_id) ?? [];

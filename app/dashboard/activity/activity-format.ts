@@ -66,6 +66,7 @@ const COLUMN_LABELS: Record<string, string> = {
   quantity_delivered: "סופק",
   price_per_m3: "מחיר לקו״ב",
   price_per_m2: "מחיר למ״ר",
+  price_per_unit: "מחיר ליחידה",
   customer_price: "מחיר ללקוח",
   length_m: "אורך",
   width_m: "רוחב",
@@ -137,6 +138,7 @@ const MONEY_COLUMNS = new Set([
   "paid_outside_payments",
   "price_per_m3",
   "price_per_m2",
+  "price_per_unit",
   "customer_price",
   "line_subtotal",
   "amount_total",
@@ -169,6 +171,14 @@ const SUMMARY_PRIORITY = [
 
 function enumLabel(table: string, column: string, value: string): string | null {
   switch (column) {
+    case "pricing_unit":
+      return value === "m3"
+        ? "לפי קו״ב"
+        : value === "m2"
+          ? "לפי מ״ר"
+          : value === "unit"
+            ? "ליחידה"
+            : null;
     case "status":
       if (table === "orders")
         return orderStatusLabels[value as keyof typeof orderStatusLabels] ?? null;

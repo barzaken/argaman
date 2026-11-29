@@ -15,6 +15,8 @@ import type {
   PaymentViewRow,
 } from "@/lib/db/types";
 import { requireAdmin, requireAuth } from "@/lib/supabase/auth-helpers";
+import { loadOrderItemPricing } from "@/lib/orders/order-item-pricing";
+import { lineDisplayUnit } from "@/lib/orders/pricing-unit";
 import { getAccessToken } from "@/lib/green-invoice/client";
 import {
   getGreenInvoiceConfig,
@@ -333,8 +335,13 @@ async function loadDeliveryBundle(supabase: Supa, deliveryId: string): Promise<D
   }
   if (!customerRes.data) return { ok: false, code: "invalid", message: "הלקוח של התעודה לא נמצא" };
 
+  const pricing = await loadOrderItemPricing(
+    supabase,
+    (itemsRes.data ?? []).map((row: Record<string, unknown>) => String(row.order_item_id ?? ""))
+  );
   const lines: CrmDeliveryLine[] = (itemsRes.data ?? []).map((row: Record<string, unknown>) => {
     const inv = row.inventory_items as { pricing_unit: InventoryPricingUnitDb } | null;
+    const p = pricing.get(String(row.order_item_id ?? ""));
     return {
       stone_name: String(row.stone_name ?? ""),
       length_m: Number(row.length_m),
@@ -344,7 +351,15 @@ async function loadDeliveryBundle(supabase: Supa, deliveryId: string): Promise<D
       volume_m3: Number(row.volume_m3),
       price_per_m3: Number(row.price_per_m3),
       line_subtotal: Number(row.line_subtotal),
-      inventory_pricing_unit: inv?.pricing_unit ?? "m3",
+      inventory_pricing_unit: lineDisplayUnit({
+        length_m: Number(row.length_m),
+        width_m: Number(row.width_m),
+        height_m: Number(row.height_m),
+        quantity: Number(row.quantity),
+        price_per_m3: Number(row.price_per_m3),
+        pricing_unit: p?.pricing_unit,
+        inventory_pricing_unit: inv?.pricing_unit ?? "m3",
+      }),
     };
   });
   const charges = (chargesRes.data ?? []).map((c: Record<string, unknown>) => ({

@@ -13,6 +13,12 @@ import {
   formatIssueDate,
   formatVolumeM3,
 } from "@/lib/db/format";
+import {
+  lineAreaM2,
+  lineDisplayPrice,
+  lineDisplayUnit,
+  orderPriceUnitSuffix,
+} from "@/lib/orders/pricing-unit";
 import { buildStoneItemNumberMap } from "@/lib/orders/stone-item-numbers";
 
 import {
@@ -21,13 +27,7 @@ import {
   type DocumentChargeLine,
 } from "./order-charge-rows";
 
-function lineAreaM2(ln: OrderItemViewRow): number {
-  return Number(ln.length_m) * Number(ln.width_m) * Number(ln.quantity);
-}
 
-function linePricePerM2(ln: OrderItemViewRow): number {
-  return Number(ln.price_per_m3) * Number(ln.height_m);
-}
 
 export type OrderDocumentCustomer = {
   tax_id: string;
@@ -59,11 +59,11 @@ export const OrderDocumentSheet = forwardRef<
   }
 >(function OrderDocumentSheet({ order, customer, lines, charges = [] }, ref) {
   const totalVolumeM3 = lines
-    .filter((ln) => (ln.inventory_pricing_unit ?? "m3") !== "m2")
+    .filter((ln) => lineDisplayUnit(ln) === "m3")
     .reduce((sum, ln) => sum + Number(ln.volume_m3), 0);
 
   const totalAreaM2 = lines
-    .filter((ln) => ln.inventory_pricing_unit === "m2")
+    .filter((ln) => lineDisplayUnit(ln) === "m2")
     .reduce((sum, ln) => sum + lineAreaM2(ln), 0);
 
   const stoneItemNumbers = buildStoneItemNumberMap(lines);
@@ -145,8 +145,8 @@ export const OrderDocumentSheet = forwardRef<
             <thead>
               <tr>
                 <th className="ods-num">סכום שורה</th>
-                <th className="ods-num">מחיר לקו״ב</th>
-                <th className="ods-num">נפח/שטח</th>
+                <th className="ods-num">מחיר</th>
+                <th className="ods-num">נפח/שטח/יח׳</th>
                 <th className="ods-num">כמות</th>
                 <th>מידות</th>
                 <th>סוג אבן</th>
@@ -155,7 +155,7 @@ export const OrderDocumentSheet = forwardRef<
             </thead>
             <tbody>
               {lines.map((ln) => {
-                const isM2 = (ln.inventory_pricing_unit ?? "m3") === "m2";
+                const unit = lineDisplayUnit(ln);
                 const itemNo = stoneItemNumbers.get(ln.stone_id) ?? "—";
 
                 return (
@@ -164,20 +164,21 @@ export const OrderDocumentSheet = forwardRef<
                       {formatIls(Number(ln.line_subtotal))}
                     </td>
                     <td className="ods-num">
-                      {isM2 ? (
-                        <>
-                          {formatIls(linePricePerM2(ln))}
-                          <span className="ods-unit"> /מ״ר</span>
-                        </>
-                      ) : (
-                        formatIls(Number(ln.price_per_m3))
-                      )}
+                      {formatIls(lineDisplayPrice(ln))}
+                      <span className="ods-unit">
+                        {unit === "m3" ? " /קו״ב" : orderPriceUnitSuffix(unit)}
+                      </span>
                     </td>
                     <td className="ods-num">
-                      {isM2 ? (
+                      {unit === "m2" ? (
                         <>
                           {formatAreaM2(lineAreaM2(ln))}
                           <span className="ods-unit"> מ״ר</span>
+                        </>
+                      ) : unit === "unit" ? (
+                        <>
+                          {ln.quantity}
+                          <span className="ods-unit"> יח׳</span>
                         </>
                       ) : (
                         formatVolumeM3(Number(ln.volume_m3))

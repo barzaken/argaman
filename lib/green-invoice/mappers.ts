@@ -139,7 +139,8 @@ export type CrmDeliveryLine = {
   volume_m3: number;
   price_per_m3: number;
   line_subtotal: number;
-  inventory_pricing_unit?: "m3" | "m2" | null;
+  /** איך להציג את הכמות בתיאור: קו״ב / מ״ר / יחידות (unit — בלי מידה נוספת) */
+  inventory_pricing_unit?: "m3" | "m2" | "unit" | null;
 };
 
 export type CrmOrderCharge = {
@@ -235,8 +236,12 @@ function lineDescription(ln: CrmDeliveryLine, includePieces: boolean): string {
     ln.stone_name.trim(),
     `${cm(ln.length_m)}×${cm(ln.width_m)}×${cm(ln.height_m)} ס״מ`,
   ];
-  if (includePieces) parts.push(`${ln.quantity} יח׳`);
-  if (ln.inventory_pricing_unit === "m2") {
+  if (includePieces || ln.inventory_pricing_unit === "unit") {
+    parts.push(`${ln.quantity} יח׳`);
+  }
+  if (ln.inventory_pricing_unit === "unit") {
+    // ליחידה: מספר היחידות כבר בתיאור
+  } else if (ln.inventory_pricing_unit === "m2") {
     const area = Number(ln.length_m) * Number(ln.width_m) * Number(ln.quantity);
     parts.push(`${fmtQty(area, 3)} מ״ר`);
   } else {

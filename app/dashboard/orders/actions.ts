@@ -20,6 +20,10 @@ import type {
   PriorityDb,
 } from "@/lib/db/types";
 import { requireAdmin, requireAuth } from "@/lib/supabase/auth-helpers";
+import {
+  pricePerM3Equivalent,
+  type OrderPricingUnitDb,
+} from "@/lib/orders/pricing-unit";
 
 export type ActionResult =
   | { ok: true; id?: string }
@@ -42,7 +46,10 @@ const orderItemInputSchema = z
     width_m: z.coerce.number().positive(),
     height_m: z.coerce.number().positive(),
     quantity: z.coerce.number().int().positive(),
-    price_per_m3: z.coerce.number().nonnegative(),
+    /** יחידת התמחור של השורה: קוב / מ״ר / יחידה */
+    pricing_unit: z.enum(["m3", "m2", "unit"]).default("m3"),
+    /** המחיר שהוזן, לפי pricing_unit (כולל/לא כולל מע״מ לפי vat_included) */
+    unit_price: z.coerce.number().nonnegative(),
   })
   .superRefine((item, ctx) => {
     const adhoc = item.not_in_inventory === true;
@@ -144,6 +151,9 @@ export async function createOrder(
     width_m: number;
     height_m: number;
     quantity: number;
+    pricing_unit: OrderPricingUnitDb;
+    unit_price: number;
+    /** שווה-ערך לקוב — תאימות לאחור (ה-DB מחשב בעצמו אחרי ה-patch) */
     price_per_m3: number;
   }[] = [];
 
@@ -159,10 +169,19 @@ export async function createOrder(
   }
 
   for (const item of parsed.data.items) {
+    const pricePerM3 = pricePerM3Equivalent({
+      pricing_unit: item.pricing_unit,
+      unit_price: item.unit_price,
+      length_m: item.length_m,
+      width_m: item.width_m,
+      height_m: item.height_m,
+    });
+    let inventoryItemId = item.inventory_item_id as string;
+
     if (item.not_in_inventory) {
       const invPrice = parsed.data.vat_included
-        ? Math.round((item.price_per_m3 / vatFactor) * 10000) / 10000
-        : item.price_per_m3;
+        ? Math.round((pricePerM3 / vatFactor) * 10000) / 10000
+        : pricePerM3;
 
       const { data: inv, error: invError } = await supabase
         .from("inventory_items")
@@ -193,26 +212,19 @@ export async function createOrder(
       }
 
       createdInventoryIds.push(inv.id as string);
-      resolvedItems.push({
-        stone_id: item.stone_id,
-        inventory_item_id: inv.id as string,
-        length_m: item.length_m,
-        width_m: item.width_m,
-        height_m: item.height_m,
-        quantity: item.quantity,
-        price_per_m3: item.price_per_m3,
-      });
-      continue;
+      inventoryItemId = inv.id as string;
     }
 
     resolvedItems.push({
       stone_id: item.stone_id,
-      inventory_item_id: item.inventory_item_id as string,
+      inventory_item_id: inventoryItemId,
       length_m: item.length_m,
       width_m: item.width_m,
       height_m: item.height_m,
       quantity: item.quantity,
-      price_per_m3: item.price_per_m3,
+      pricing_unit: item.pricing_unit,
+      unit_price: item.unit_price,
+      price_per_m3: pricePerM3,
     });
   }
 
