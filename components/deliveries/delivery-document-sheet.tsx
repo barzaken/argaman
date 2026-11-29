@@ -14,6 +14,12 @@ import {
   formatVolumeM3,
 } from "@/lib/db/format";
 import {
+  lineAreaM2,
+  lineDisplayPrice,
+  lineDisplayUnit,
+  orderPriceUnitSuffix,
+} from "@/lib/orders/pricing-unit";
+import {
   deliveryStatusLabels,
   paymentMethodLabels,
   paymentStatusDisplay,
@@ -24,20 +30,7 @@ import {
   type DocumentChargeLine,
 } from "@/components/orders/order-charge-rows";
 
-function lineAreaM2(ln: {
-  length_m: number;
-  width_m: number;
-  quantity: number;
-}): number {
-  return Number(ln.length_m) * Number(ln.width_m) * Number(ln.quantity);
-}
 
-function linePricePerM2(ln: {
-  price_per_m3: number;
-  height_m: number;
-}): number {
-  return Number(ln.price_per_m3) * Number(ln.height_m);
-}
 
 const heebo = Heebo({
   subsets: ["hebrew", "latin"],
@@ -67,11 +60,11 @@ export const DeliveryDocumentSheet = forwardRef<
   ref
 ) {
   const totalVolumeM3 = lines
-    .filter((ln) => (ln.inventory_pricing_unit ?? "m3") !== "m2")
+    .filter((ln) => lineDisplayUnit(ln) === "m3")
     .reduce((sum, ln) => sum + Number(ln.volume_m3), 0);
 
   const totalAreaM2 = lines
-    .filter((ln) => ln.inventory_pricing_unit === "m2")
+    .filter((ln) => lineDisplayUnit(ln) === "m2")
     .reduce((sum, ln) => sum + lineAreaM2(ln), 0);
 
   return (
@@ -167,8 +160,8 @@ export const DeliveryDocumentSheet = forwardRef<
             <thead>
               <tr>
                 <th className="ods-num">סכום שורה</th>
-                <th className="ods-num">מחיר לקו״ב</th>
-                <th className="ods-num">נפח/שטח</th>
+                <th className="ods-num">מחיר</th>
+                <th className="ods-num">נפח/שטח/יח׳</th>
                 <th className="ods-num">כמות</th>
                 <th>מידות</th>
                 <th>סוג אבן</th>
@@ -176,7 +169,7 @@ export const DeliveryDocumentSheet = forwardRef<
             </thead>
             <tbody>
               {lines.map((ln) => {
-                const isM2 = (ln.inventory_pricing_unit ?? "m3") === "m2";
+                const unit = lineDisplayUnit(ln);
 
                 return (
                   <tr key={ln.id}>
@@ -184,20 +177,21 @@ export const DeliveryDocumentSheet = forwardRef<
                       {formatIls(Number(ln.line_subtotal))}
                     </td>
                     <td className="ods-num">
-                      {isM2 ? (
-                        <>
-                          {formatIls(linePricePerM2(ln))}
-                          <span className="ods-unit"> /מ״ר</span>
-                        </>
-                      ) : (
-                        formatIls(Number(ln.price_per_m3))
-                      )}
+                      {formatIls(lineDisplayPrice(ln))}
+                      <span className="ods-unit">
+                        {unit === "m3" ? " /קו״ב" : orderPriceUnitSuffix(unit)}
+                      </span>
                     </td>
                     <td className="ods-num">
-                      {isM2 ? (
+                      {unit === "m2" ? (
                         <>
                           {formatAreaM2(lineAreaM2(ln))}
                           <span className="ods-unit"> מ״ר</span>
+                        </>
+                      ) : unit === "unit" ? (
+                        <>
+                          {ln.quantity}
+                          <span className="ods-unit"> יח׳</span>
                         </>
                       ) : (
                         formatVolumeM3(Number(ln.volume_m3))

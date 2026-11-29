@@ -27,6 +27,7 @@ export type OrderItemStatusDb =
   | "cancelled";
 /** יחידת תמחור להצעת מחיר */
 export type QuotePricingUnitDb = "m3" | "m2" | "unit";
+export type OrderPricingUnitDb = "m3" | "m2" | "unit";
 export type QuoteStatusDb = "open" | "converted" | "cancelled";
 export type PriorityDb = "low" | "medium" | "urgent";
 export type FulfillmentMethodDb = "pickup" | "shipping";
@@ -251,6 +252,10 @@ export type OrderItemViewRow = {
   quantity: number;
   volume_m3: number;
   price_per_m3: number;
+  /** קיים אחרי patch-2026-11-order-items-pricing-unit.sql (לפני: undefined = קוב) */
+  pricing_unit?: OrderPricingUnitDb;
+  price_per_m2?: number | null;
+  price_per_unit?: number | null;
   line_subtotal: number;
   status: OrderItemStatusDb;
   order_number: number;
@@ -317,6 +322,10 @@ export type DeliveryItemRow = {
   price_per_m3: number;
   line_subtotal: number;
   inventory_pricing_unit?: InventoryPricingUnitDb;
+  /** מתוך שורת ההזמנה (order_items) — יחידת התמחור והמחיר שהוזן */
+  pricing_unit?: OrderPricingUnitDb;
+  price_per_m2?: number | null;
+  price_per_unit?: number | null;
 };
 
 export type DebtorsViewRow = {

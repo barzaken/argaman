@@ -35,6 +35,9 @@ import { getDocument } from "@/lib/green-invoice/service";
 import { isGreenInvoiceConfigured } from "@/lib/green-invoice/config";
 import { createClient } from "@/lib/supabase/server";
 
+import { loadOrderItemPricing } from "@/lib/orders/order-item-pricing";
+import { lineDisplayUnit } from "@/lib/orders/pricing-unit";
+
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 /** לקוח / ספק לבחירה בטופס, עם הפרטים למילוי אוטומטי */
@@ -139,6 +142,10 @@ async function deliverySource(supabase: Supabase, id: string): Promise<{ src: In
     loadCharges(supabase, delivery.order_id),
     supabase.from("orders").select("vat_rate").eq("id", delivery.order_id).maybeSingle(),
   ]);
+  const pricing = await loadOrderItemPricing(
+    supabase,
+    ((items ?? []) as Record<string, unknown>[]).map((row) => String(row.order_item_id ?? ""))
+  );
   const lines: CrmDeliveryLine[] = ((items ?? []) as Record<string, unknown>[]).map((row) => ({
     stone_name: String(row.stone_name ?? ""),
     length_m: Number(row.length_m),
@@ -148,7 +155,16 @@ async function deliverySource(supabase: Supabase, id: string): Promise<{ src: In
     volume_m3: Number(row.volume_m3),
     price_per_m3: Number(row.price_per_m3),
     line_subtotal: Number(row.line_subtotal),
-    inventory_pricing_unit: (row.inventory_items as { pricing_unit?: "m3" | "m2" } | null)?.pricing_unit ?? "m3",
+    inventory_pricing_unit: lineDisplayUnit({
+      length_m: Number(row.length_m),
+      width_m: Number(row.width_m),
+      height_m: Number(row.height_m),
+      quantity: Number(row.quantity),
+      price_per_m3: Number(row.price_per_m3),
+      pricing_unit: pricing.get(String(row.order_item_id ?? ""))?.pricing_unit,
+      inventory_pricing_unit:
+        (row.inventory_items as { pricing_unit?: "m3" | "m2" } | null)?.pricing_unit ?? "m3",
+    }),
   }));
   const vatRate = order ? Number((order as { vat_rate: number }).vat_rate) : 0.18;
   const { rows } = buildIncomeRowsForDelivery(lines, charges, vatRate);
@@ -180,7 +196,7 @@ async function orderSource(
       volume_m3: Number(it.volume_m3),
       price_per_m3: Number(it.price_per_m3),
       line_subtotal: Number(it.line_subtotal),
-      inventory_pricing_unit: it.inventory_pricing_unit ?? "m3",
+      inventory_pricing_unit: lineDisplayUnit(it),
     }));
   const { rows } = buildIncomeRowsForDelivery(lines, charges, Number(order.vat_rate));
   return {
@@ -211,7 +227,7 @@ async function quoteSource(
     volume_m3: Number(it.volume_m3),
     price_per_m3: Number(it.price_per_m3 ?? 0),
     line_subtotal: Number(it.line_subtotal),
-    inventory_pricing_unit: it.pricing_unit === "m2" ? "m2" : "m3",
+    inventory_pricing_unit: it.pricing_unit ?? "m3",
   }));
   const { rows } = buildIncomeRowsForDelivery(lines, [], Number(quote.vat_rate));
   return {

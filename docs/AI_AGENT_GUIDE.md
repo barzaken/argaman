@@ -586,18 +586,19 @@ Title **"תעודת הזמנה חדשה"**, hint **"כל סוג אבן = פרי�
 | **"תאריך המסמך"** | date | yes | today; hint: **"תאריך המסמך קובע לאיזה חודש ההזמנה נספרת ב״הכנסות החודש״ (ברירת מחדל: היום)."** |
 | **"קישור לחתימה"** | text `https://…` | no | — |
 | **"הערות"** | multi-line, placeholder **"הערות להזמנה (יופיעו בתעודה)"** | no | — |
-| Checkbox **"מחיר לקו״ב כולל מע״מ (יומר לנטו לפני שמירה)"** | checkbox | — | unticked |
+| Checkbox **"המחירים כוללים מע״מ (יומר לנטו לפני שמירה)"** | checkbox | — | unticked |
 | **"פריטים"** + button **"פריט חדש"**; each card **"פריט N · <stone>"** | | | |
 | — **"סוג אבן"** | select | yes | |
-| — **"מחיר לקו״ב"** | number | yes | customer special price, else the shipment's customer price |
-| — rows **מקור · גובה · רוחב · אורך · כמות · נפח**: source select (**"משלוח / לא במלאי"**), **"גובה"**, **"רוחב"**, **"אורך"** (cm), **"כמות"**, volume, **"×"**; for **"לא במלאי"** also **"גימור"** and **"חלק"** | | yes | |
-| — **"+ שורה"**, **"הסרה"**, total **"סה״כ פריט: … קו״ב · ₪"** | | | |
+| — **"תמחור"** toggle **"לקו״ב"** / **"למ״ר"** / **"ליחידה"** (one choice for the whole item; switching clears the price, and back to **"לקו״ב"** refills the default) | toggle | yes | **"לקו״ב"** |
+| — **"מחיר לקו״ב"** / **"מחיר למ״ר"** / **"מחיר ליחידה"** (label follows the toggle) | number | yes | per m³: customer special price, else the shipment's customer price; per m² / per unit: empty, type it |
+| — rows **מקור · גובה · רוחב · אורך · כמות · נפח/שטח/יחידות**: source select (**"משלוח / לא במלאי"**), **"גובה"**, **"רוחב"**, **"אורך"** (cm), **"כמות"**, volume, **"×"**; for **"לא במלאי"** also **"גימור"** and **"חלק"** | | yes | |
+| — **"+ שורה"**, **"הסרה"**, total **"סה״כ פריט: … קו״ב · ₪"** (or **"… מ״ר"** / **"… יח׳"**) | | | |
 | **"חיובים נוספים"** + button **"חיוב נוסף"** (text: **"הובלה, עיבוד, שירות או הנחה. הנחה מזינים כמספר חיובי — היא תירשם כמינוס."** + **"הסכומים לפני מע״מ."** or **"הסכומים כוללים מע״מ (יומרו לנטו)."**) | | | none: **"אין חיובים נוספים."** |
 | — **"סוג חיוב N"** | select הובלה / עיבוד / שירות / הנחה / אחר | yes | |
 | — **"תיאור חיוב N"** | text, placeholder **"למשל: הובלה לאתר בחיפה"** | yes | |
 | — **"סכום חיוב N"** | number (positive, also for a discount); shows **"₪X נטו"** | yes | |
 | — remove **"הסרת חיוב N"** | button | | |
-| Totals: **"סה״כ קוב"**, **"מתוכם חיובים נוספים / הנחות"**, **"סכום לפני מע״מ"**, **"מע״מ (18%)"**, **"סה״כ כולל מע״מ"** | read-only | | |
+| Totals: **"סה״כ קוב"** (m³-priced items), **"סה״כ מ״ר"** (only when an item is priced per m²), **"מתוכם חיובים נוספים / הנחות"**, **"סכום לפני מע״מ"**, **"מע״מ (18%)"**, **"סה״כ כולל מע״מ"** | read-only | | |
 
 Bottom bar **"ביטול"**, **"יצירת הזמנה"** (**"יוצר…"**). Toast **"ההזמנה נוצרה"** → order page. Leaving the browser tab with unsaved input asks "Leave site?".
 
@@ -1338,7 +1339,7 @@ A per-customer price **per m³** for one stone; applies to **new** orders (and n
 1. Quote page (or list) → **"צור הזמנה"**.
 2. **"תעדוף"**, optional **"יעד אספקה"**, **"קישור לחתימה"**.
 3. Each **"שורה N"** → **"מקור"**: the preselected shipment (check it, §3.3), or choose among several (ask), or **"לא במלאי — ייווצר וייגרע"** (+ **"רמת גימור"**, **"חלק"**; approval).
-4. **"יצירת הזמנה"** (**"יוצר הזמנה…"**) → toast **"ההצעה הומרה להזמנה"** → **"הזמנה #M"**. The quote shows **"סטטוס: הומרה להזמנה"** and **"הזמנה: #M"**; the shipment's **"זמין"** went down. Prices become per m³ (240 ₪/מ״ר ÷ 0.02 = 12,000 ₪/קו״ב); small rounding differences are normal — report, don't fix. Charges are not carried over.
+4. **"יצירת הזמנה"** (**"יוצר הזמנה…"**) → toast **"ההצעה הומרה להזמנה"** → **"הזמנה #M"**. The quote shows **"סטטוס: הומרה להזמנה"** and **"הזמנה: #M"**; the shipment's **"זמין"** went down. Each line keeps the quote's pricing (per m³ / per m² / per unit), so the order total matches the quote. Charges are not carried over.
 - Errors: **"נא לבחור משלוח או ״לא במלאי״ לפריט: <stone>"**, **"אין מספיק כמות זמינה במלאי עבור אחד הפריטים."**, **"ההצעה השתנתה בינתיים — רעננו את הדף ונסו שוב."**
 
 ### 11.7 Create an order (with charges, notes, document date)
@@ -1352,7 +1353,7 @@ A per-customer price **per m³** for one stone; applies to **new** orders (and n
 | **"קישור לחתימה"** | no | `https://…` |
 | **"הערות"** | no | printed on the order |
 | VAT checkbox | set before prices | unticked |
-| Card **"סוג אבן"**, **"מחיר לקו״ב"** | yes | קררה, `12000` |
+| Card **"סוג אבן"**, **"תמחור"**, price | yes | קררה, **"לקו״ב"**, `12000` |
 | Row source, **"גובה"**/**"רוחב"**/**"אורך"**, **"כמות"** | yes | shipment, 2/30/60, `10` |
 | **"חיובים נוספים"** rows: **"סוג חיוב N"**, **"תיאור חיוב N"**, **"סכום חיוב N"** | each row all three | **הובלה**, `הובלה לאתר בחיפה`, `650`; **הנחה**, `הנחת לקוח קבוע`, `300` (typed positive; saved as −300) |
 
@@ -1361,6 +1362,8 @@ A per-customer price **per m³** for one stone; applies to **new** orders (and n
 **C. "לא במלאי" line** (approval): source **"לא במלאי"**, choose **"גימור"** and **"חלק"**, type the sizes and quantity; on save a new shipment is created fully reserved (**"זמין"** 0). Use it also for stock that is **בדרך**.
 
 Example totals: 10 pcs of 60×30×2 = 0.036 קו״ב × 12,000 = ₪432; + charges 650 − 300 = ₪782 before VAT; VAT ₪140.76; total ₪922.76.
+
+**How a line total is computed** (by the item's **"תמחור"**): **"לקו״ב"** = length × width × height × quantity × price; **"למ״ר"** = length × width × quantity × price (thickness is ignored); **"ליחידה"** = quantity × price. Same 10 pcs of 60×30×2: at 240 ₪/מ״ר = 1.8 מ״ר × 240 = ₪432; at 43.20 ₪ per unit = 10 × 43.20 = ₪432. Sizes are still required for every line (they go to inventory). The printed order and delivery note show the price with its unit (**"/קו״ב"**, **"/מ״ר"**, **"/יח׳"**). Orders made before this option are all per m³.
 
 **Verify**: toast **"ההזמנה נוצרה"** → **"הזמנה #N"**: **"סטטוס: פתוחה"**, priority, **"תאריך המסמך"**, **"חיובים נוספים: …"**, **"הערות: …"**, total; **מלאי** **"זמין"** went down; **פריטי הזמנה** shows the lines as **ממתין**.
 

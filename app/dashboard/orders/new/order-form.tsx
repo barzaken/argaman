@@ -54,7 +54,12 @@ import {
   INVENTORY_FINISH_LEVEL_OPTIONS,
   INVENTORY_PIECE_TYPE_OPTIONS,
 } from "@/lib/db/inventory-taxonomy";
-import { formatIls, formatVolumeM3 } from "@/lib/db/format";
+import { formatAreaM2, formatIls, formatVolumeM3 } from "@/lib/db/format";
+import {
+  ORDER_PRICING_UNIT_OPTIONS,
+  orderPriceLabel,
+  type OrderPricingUnitDb,
+} from "@/lib/orders/pricing-unit";
 import { groupLinesByStone } from "@/lib/orders/stone-item-numbers";
 
 const VAT_RATE = 0.18;
@@ -78,14 +83,18 @@ type Line = {
   width_cm: string;
   height_cm: string;
   quantity: string;
-  price_per_m3: string;
+  /** יחידת התמחור של הפריט (משותפת לכל שורות הפריט) */
+  pricing_unit: OrderPricingUnitDb;
+  /** המחיר שהוזן, לפי pricing_unit */
+  price: string;
 };
 
 function newEmptyLine(
   opts: {
     notInInventory?: boolean;
     stoneId?: string;
-    pricePerM3?: string;
+    price?: string;
+    pricingUnit?: OrderPricingUnitDb;
   } = {}
 ): Line {
   return {
@@ -99,7 +108,8 @@ function newEmptyLine(
     width_cm: "",
     height_cm: "",
     quantity: "1",
-    price_per_m3: opts.pricePerM3 ?? "",
+    pricing_unit: opts.pricingUnit ?? "m3",
+    price: opts.price ?? "",
   };
 }
 
@@ -109,7 +119,7 @@ function parseLineNumbers(ln: Line) {
     W: parseFloat(normalizeDecimalInput(ln.width_cm)) || 0,
     H: parseFloat(normalizeDecimalInput(ln.height_cm)) || 0,
     Q: Number(normalizeDecimalInput(ln.quantity)),
-    p: parseFloat(normalizeDecimalInput(ln.price_per_m3)),
+    p: parseFloat(normalizeDecimalInput(ln.price)),
   };
 }
 
@@ -121,7 +131,7 @@ function isLineTouched(ln: Line): boolean {
     ln.length_cm.trim() ||
     ln.width_cm.trim() ||
     ln.height_cm.trim() ||
-    ln.price_per_m3.trim() ||
+    ln.price.trim() ||
     (ln.quantity.trim() && ln.quantity !== "1")
   );
 }
@@ -198,8 +208,8 @@ function buildLineFromInventory(
     width_cm: metersToCmInput(Number(inv.width_m)),
     height_cm: metersToCmInput(Number(inv.height_m)),
     quantity: "1",
-    price_per_m3:
-      price != null && !Number.isNaN(price) ? String(price) : "",
+    pricing_unit: "m3",
+    price: price != null && !Number.isNaN(price) ? String(price) : "",
   };
 }
 
@@ -238,25 +248,78 @@ function linePreview(ln: Line, vatIncluded: boolean) {
           quantity: Q,
         })
       : null;
+  const area =
+    L && W && Q
+      ? (Math.round(L * 10) / 1000) * (Math.round(W * 10) / 1000) * Q
+      : null;
   // מחשבים בדיוק כמו ה-DB: מחיר numeric(12,2), מידות numeric(10,3) במטרים,
-  // line_subtotal = ROUND(L*W*H*Q*price, 2) — כדי שהתצוגה המקדימה תתאים לסכום שיישמר.
+  // line_subtotal = ROUND(כמות־המידה × מחיר, 2) — כדי שהתצוגה המקדימה תתאים לסכום שיישמר.
   const priceEx =
-    vol != null && p
+    vol != null && !Number.isNaN(p)
       ? roundMoney(
           vatIncluded ? pricePerM3ExVatFromInclusive(p, VAT_RATE) : p
         )
       : null;
-  const lineSub =
-    vol != null && priceEx != null
-      ? roundMoney(
-          (Math.round(L * 10) / 1000) *
-            (Math.round(W * 10) / 1000) *
-            (Math.round(H * 10) / 1000) *
-            Q *
-            priceEx
-        )
-      : null;
-  return { vol, lineSub };
+  let lineSub: number | null = null;
+  if (vol != null && priceEx != null) {
+    const Lm = Math.round(L * 10) / 1000;
+    const Wm = Math.round(W * 10) / 1000;
+    const Hm = Math.round(H * 10) / 1000;
+    if (ln.pricing_unit === "m2") lineSub = roundMoney(Lm * Wm * Q * priceEx);
+    else if (ln.pricing_unit === "unit") lineSub = roundMoney(Q * priceEx);
+    else lineSub = roundMoney(Lm * Wm * Hm * Q * priceEx);
+  }
+  return { vol, area, lineSub };
+}
+
+/** מידה להצגה בשורה לפי יחידת התמחור */
+function lineMeasureText(ln: Line, vol: number | null, area: number | null) {
+  if (ln.pricing_unit === "m2") {
+    return area != null ? `${formatAreaM2(area)} מ״ר` : "—";
+  }
+  if (ln.pricing_unit === "unit") {
+    const { Q } = parseLineNumbers(ln);
+    return Number.isInteger(Q) && Q > 0 ? `${Q} יח׳` : "—";
+  }
+  return vol != null ? formatVolumeM3(vol) : "—";
+}
+
+/** בחירת יחידת תמחור: קו״ב / מ״ר / יחידה */
+function PricingUnitToggle({
+  value,
+  onChange,
+}: {
+  value: OrderPricingUnitDb;
+  onChange: (unit: OrderPricingUnitDb) => void;
+}) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label="יחידת תמחור"
+      className="inline-flex h-8 items-center rounded-lg border border-input bg-muted/40 p-0.5"
+    >
+      {ORDER_PRICING_UNIT_OPTIONS.map((o) => {
+        const active = o.value === value;
+        return (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            onClick={() => onChange(o.value)}
+            className={cn(
+              "h-full rounded-md px-2.5 text-xs font-medium whitespace-nowrap transition-colors",
+              active
+                ? "bg-background text-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
 }
 
 function Field({
@@ -341,10 +404,10 @@ export function OrderForm({
     setVatIncluded(next);
     setLines((prev) =>
       prev.map((ln) => {
-        const p = parseFloat(normalizeDecimalInput(ln.price_per_m3));
-        if (!ln.price_per_m3.trim() || Number.isNaN(p)) return ln;
+        const p = parseFloat(normalizeDecimalInput(ln.price));
+        if (!ln.price.trim() || Number.isNaN(p)) return ln;
         const converted = next ? p * factor : p / factor;
-        return { ...ln, price_per_m3: String(roundMoney(converted)) };
+        return { ...ln, price: String(roundMoney(converted)) };
       })
     );
     // גם סכומי החיובים הנוספים מוצגים לפי אותו דגל
@@ -372,13 +435,15 @@ export function OrderForm({
     setLines((prev) => {
       const groups = groupLinesByStone(prev);
       return prev.map((ln) => {
+        // מחירי ברירת מחדל (מלאי / מחיר מיוחד) הם לקוב בלבד
+        if (ln.pricing_unit !== "m3") return ln;
         if (ln.not_in_inventory) {
           const ov = overrides.find(
             (o) =>
               o.customer_id === nextCustomerId && o.stone_id === ln.stone_id
           );
           if (ov?.price_per_m3 != null) {
-            return { ...ln, price_per_m3: shownPrice(Number(ov.price_per_m3)) };
+            return { ...ln, price: shownPrice(Number(ov.price_per_m3)) };
           }
           return ln;
         }
@@ -391,7 +456,7 @@ export function OrderForm({
           ln.inventory_item_id;
         const dp = linePrice(firstInv, nextCustomerId);
         if (dp == null || Number.isNaN(dp)) return ln;
-        return { ...ln, price_per_m3: shownPrice(dp) };
+        return { ...ln, price: shownPrice(dp) };
       });
     });
   }
@@ -419,9 +484,38 @@ export function OrderForm({
     const keySet = new Set(groupKeys);
     setLines((prev) =>
       prev.map((ln) =>
-        keySet.has(ln.key) ? { ...ln, price_per_m3: price } : ln
+        keySet.has(ln.key) ? { ...ln, price } : ln
       )
     );
+  }
+
+  /**
+   * החלפת יחידת התמחור של פריט. המחיר הקודם לא תקף ליחידה החדשה — בקוב
+   * ממלאים שוב את מחיר ברירת המחדל, אחרת מנקים ומקלידים מחיר חדש.
+   */
+  function setGroupPricingUnit(groupKeys: string[], unit: OrderPricingUnitDb) {
+    const keySet = new Set(groupKeys);
+    setLines((prev) => {
+      const groupLines = prev.filter((ln) => keySet.has(ln.key));
+      if (groupLines.every((ln) => ln.pricing_unit === unit)) return prev;
+      let price = "";
+      if (unit === "m3") {
+        const stoneId = groupLines[0]?.stone_id ?? "";
+        const ov = customerOverridePrice(stoneId);
+        const firstInv = groupLines.find((x) => x.inventory_item_id)
+          ?.inventory_item_id;
+        const dp =
+          ov != null && !Number.isNaN(ov)
+            ? ov
+            : firstInv
+              ? linePrice(firstInv, customerId)
+              : null;
+        if (dp != null && !Number.isNaN(dp)) price = shownPrice(dp);
+      }
+      return prev.map((ln) =>
+        keySet.has(ln.key) ? { ...ln, pricing_unit: unit, price } : ln
+      );
+    });
   }
 
   function updateLine(key: string, patch: Partial<Line>) {
@@ -454,13 +548,15 @@ export function OrderForm({
             const group = groups.find((g) =>
               g.lines.some((x) => x.key === key)
             );
-            const groupHasPrice = group?.lines.some((x) =>
-              x.price_per_m3.trim()
-            );
-            if (!groupHasPrice && !ln.price_per_m3.trim()) {
+            const groupHasPrice = group?.lines.some((x) => x.price.trim());
+            if (
+              ln.pricing_unit === "m3" &&
+              !groupHasPrice &&
+              !ln.price.trim()
+            ) {
               const dp = linePrice(invRow.id, customerId);
               if (dp != null && !Number.isNaN(dp)) {
-                next.price_per_m3 = shownPrice(dp);
+                next.price = shownPrice(dp);
               }
             }
           }
@@ -479,13 +575,14 @@ export function OrderForm({
             g.lines.some((x) => x.key === key)
           );
           if (!group) return prev;
-          const groupHasPrice = group.lines.some((x) => x.price_per_m3.trim());
+          const groupHasPrice = group.lines.some((x) => x.price.trim());
           if (groupHasPrice) return prev;
+          if (group.lines.some((x) => x.pricing_unit !== "m3")) return prev;
           const dp = linePrice(invRow.id, customerId);
           if (dp == null || Number.isNaN(dp)) return prev;
           const keySet = new Set(group.lines.map((x) => x.key));
           return prev.map((ln) =>
-            keySet.has(ln.key) ? { ...ln, price_per_m3: shownPrice(dp) } : ln
+            keySet.has(ln.key) ? { ...ln, price: shownPrice(dp) } : ln
           );
         });
       }
@@ -520,14 +617,15 @@ export function OrderForm({
           }
         }
         // מחיר האבן הקודמת לא רלוונטי לאבן החדשה
-        if (ov != null && !Number.isNaN(ov)) {
-          next.price_per_m3 = shownPrice(ov);
+        if (next.pricing_unit !== "m3") {
+          next.price = "";
+        } else if (ov != null && !Number.isNaN(ov)) {
+          next.price = shownPrice(ov);
         } else if (next.inventory_item_id) {
           const dp = linePrice(next.inventory_item_id, customerId);
-          next.price_per_m3 =
-            dp != null && !Number.isNaN(dp) ? shownPrice(dp) : "";
+          next.price = dp != null && !Number.isNaN(dp) ? shownPrice(dp) : "";
         } else {
-          next.price_per_m3 = "";
+          next.price = "";
         }
         return next;
       });
@@ -537,14 +635,14 @@ export function OrderForm({
   function addRowToGroup(stoneId: string, notInInventory: boolean) {
     setLines((prev) => {
       const group = groupLinesByStone(prev).find((g) => g.stone_id === stoneId);
-      const sharedPrice = group?.lines.find((x) => x.price_per_m3.trim())
-        ?.price_per_m3;
+      const sharedPrice = group?.lines.find((x) => x.price.trim())?.price;
       return [
         ...prev,
         newEmptyLine({
           notInInventory,
           stoneId,
-          pricePerM3: sharedPrice,
+          price: sharedPrice,
+          pricingUnit: group?.lines[0]?.pricing_unit,
         }),
       ];
     });
@@ -568,16 +666,21 @@ export function OrderForm({
   const totalsPreview = useMemo(() => {
     let subtotalEx = 0;
     let totalVolumeM3 = 0;
+    let totalAreaM2 = 0;
     for (const ln of lines) {
-      const { vol, lineSub } = linePreview(ln, vatIncluded);
-      if (vol != null) totalVolumeM3 += vol;
+      const { vol, area, lineSub } = linePreview(ln, vatIncluded);
+      if (ln.pricing_unit === "m2") {
+        if (area != null) totalAreaM2 += area;
+      } else if (ln.pricing_unit === "m3" && vol != null) {
+        totalVolumeM3 += vol;
+      }
       if (lineSub != null) subtotalEx += lineSub;
     }
     const chargesEx = chargesTotalExVat(charges, vatIncluded, VAT_RATE);
     subtotalEx = roundMoney(subtotalEx + chargesEx);
     const vat = computeVatAmount(subtotalEx, VAT_RATE);
     const total = computeTotalWithVat(subtotalEx, VAT_RATE);
-    return { subtotalEx, vat, total, totalVolumeM3, chargesEx };
+    return { subtotalEx, vat, total, totalVolumeM3, totalAreaM2, chargesEx };
   }, [lines, vatIncluded, charges]);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -618,7 +721,8 @@ export function OrderForm({
         width_m: W / 100,
         height_m: H / 100,
         quantity: Q,
-        price_per_m3: p,
+        pricing_unit: ln.pricing_unit,
+        unit_price: p,
       };
     });
 
@@ -744,7 +848,7 @@ export function OrderForm({
                 checked={vatIncluded}
                 onChange={(e) => handleVatIncludedChange(e.target.checked)}
               />
-              מחיר לקו״ב כולל מע״מ (יומר לנטו לפני שמירה)
+              המחירים כוללים מע״מ (יומר לנטו לפני שמירה)
             </label>
 
             <Separator />
@@ -775,17 +879,22 @@ export function OrderForm({
                       }`
                     : "פריט חדש";
                 const sharedPrice =
-                  group.lines.find((x) => x.price_per_m3.trim())
-                    ?.price_per_m3 ?? "";
+                  group.lines.find((x) => x.price.trim())?.price ?? "";
+                const groupUnit: OrderPricingUnitDb =
+                  group.lines[0]?.pricing_unit ?? "m3";
 
                 let groupVol = 0;
+                let groupArea = 0;
+                let groupQty = 0;
                 let groupSub = 0;
                 let hasVol = false;
                 let hasSub = false;
                 for (const ln of group.lines) {
-                  const { vol, lineSub } = linePreview(ln, vatIncluded);
+                  const { vol, area, lineSub } = linePreview(ln, vatIncluded);
                   if (vol != null) {
                     groupVol += vol;
+                    groupArea += area ?? 0;
+                    groupQty += parseLineNumbers(ln).Q || 0;
                     hasVol = true;
                   }
                   if (lineSub != null) {
@@ -813,7 +922,7 @@ export function OrderForm({
                       </Button>
                     </div>
 
-                    <div className="grid gap-3 sm:grid-cols-[1fr_8rem_minmax(0,1fr)] sm:items-end">
+                    <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_8rem] sm:items-end">
                       <Field label="סוג אבן">
                         <Select
                           dir="rtl"
@@ -834,7 +943,18 @@ export function OrderForm({
                           </SelectContent>
                         </Select>
                       </Field>
-                      <Field label="מחיר לקו״ב">
+                      <div className="flex flex-col gap-1.5">
+                        <span className="text-sm font-medium text-foreground">
+                          תמחור
+                        </span>
+                        <PricingUnitToggle
+                          value={groupUnit}
+                          onChange={(u) =>
+                            setGroupPricingUnit(groupLineKeys, u)
+                          }
+                        />
+                      </div>
+                      <Field label={orderPriceLabel(groupUnit)}>
                         <Input
                           dir="ltr"
                           inputMode="decimal"
@@ -845,13 +965,17 @@ export function OrderForm({
                           placeholder="0"
                         />
                       </Field>
-                      <div className="rounded-lg border border-dashed border-border bg-muted/40 px-3 py-2 text-sm tabular-nums">
-                        <span className="text-muted-foreground">סה״כ פריט: </span>
-                        {hasVol
-                          ? `${formatVolumeM3(groupVol)} קו״ב`
-                          : "—"}{" "}
-                        · {hasSub ? formatIls(groupSub) : "—"}
-                      </div>
+                    </div>
+                    <div className="rounded-lg border border-dashed border-border bg-muted/40 px-3 py-2 text-sm tabular-nums">
+                      <span className="text-muted-foreground">סה״כ פריט: </span>
+                      {!hasVol
+                        ? "—"
+                        : groupUnit === "m2"
+                          ? `${formatAreaM2(groupArea)} מ״ר`
+                          : groupUnit === "unit"
+                            ? `${groupQty} יח׳`
+                            : `${formatVolumeM3(groupVol)} קו״ב`}{" "}
+                      · {hasSub ? formatIls(groupSub) : "—"}
                     </div>
 
                     <div className="flex flex-col gap-2">
@@ -861,7 +985,13 @@ export function OrderForm({
                         <span>רוחב</span>
                         <span>אורך</span>
                         <span>כמות</span>
-                        <span>נפח</span>
+                        <span>
+                          {groupUnit === "m2"
+                            ? "שטח"
+                            : groupUnit === "unit"
+                              ? "יחידות"
+                              : "נפח"}
+                        </span>
                         <span />
                       </div>
 
@@ -869,7 +999,7 @@ export function OrderForm({
                         const invOptions = ln.stone_id
                           ? inventoryForStone(ln.stone_id)
                           : [];
-                        const { vol } = linePreview(ln, vatIncluded);
+                        const { vol, area } = linePreview(ln, vatIncluded);
                         const sourceValue = ln.not_in_inventory
                           ? NOT_IN_STOCK
                           : ln.inventory_item_id || undefined;
@@ -968,9 +1098,7 @@ export function OrderForm({
                                 }
                               />
                               <div className="text-muted-foreground px-1 text-xs tabular-nums">
-                                {vol != null
-                                  ? formatVolumeM3(vol)
-                                  : "—"}
+                                {lineMeasureText(ln, vol, area)}
                               </div>
                               {group.lines.length > 1 ? (
                                 <Button
@@ -1082,6 +1210,14 @@ export function OrderForm({
                       : "—"}
                   </span>
                 </div>
+                {totalsPreview.totalAreaM2 > 0 ? (
+                  <div className="flex justify-between gap-4">
+                    <span className="text-muted-foreground">סה״כ מ״ר</span>
+                    <span className="tabular-nums font-medium">
+                      {formatAreaM2(totalsPreview.totalAreaM2)} מ״ר
+                    </span>
+                  </div>
+                ) : null}
                 {totalsPreview.chargesEx !== 0 ? (
                   <div className="flex justify-between gap-4">
                     <span className="text-muted-foreground">
